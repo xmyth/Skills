@@ -976,8 +976,14 @@ def preprocess_records(records):
                  
     if not cleaned: return []
 
-    
-    
+    # Some exports start with a placeholder record that only carries a
+    # timestamp and distance (no cadence/speed/HR). Downstream code indexes
+    # those keys directly, so normalise them here instead of crashing.
+    for r in cleaned:
+        for k in ("cadence", "speed", "heart_rate"):
+            if r.get(k) is None:
+                r[k] = 0
+
     # 1.5 Double Cadence Correction (User Request: Merge 2 spikes into 1 stroke)
     # Phenomenon: 36spm/39spm detected in a 18spm steady state.
     # Logic: If val > 1.7 * local_median, assume double-counting and divide by 2.
