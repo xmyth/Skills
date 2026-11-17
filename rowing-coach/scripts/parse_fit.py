@@ -2748,7 +2748,8 @@ def export_analysis_json(data, input_file_path, max_hr=MAX_HR, resting_hr=RESTIN
     return json_path
 
 def generate_build_report(data, output_dir, file_prefix, review_text, xhs_post,
-                          title=None, official_time=None, course_distance=None):
+                          title=None, official_time=None, course_distance=None,
+                          reported_hr=None):
     """Generate MD report with review and XHS post.
 
     `title` overrides the default "<sport> | <dist>km Full Analysis" heading and
@@ -2812,7 +2813,12 @@ def generate_build_report(data, output_dir, file_prefix, review_text, xhs_post,
             f.write(f"*   **Moving Time**: {cmt/60:.1f} min\n")
         f.write(f"*   **Avg Pace**: {ap} /500m\n")
         f.write(f"*   **Avg Rate**: {ac} spm\n")
-        f.write(f"*   **Avg HR**: {ah} bpm\n")
+        if ah > 0:
+            f.write(f"*   **Avg HR**: {ah} bpm\n")
+        elif reported_hr:
+            f.write(f"*   **Avg HR**: {reported_hr} bpm (reported, no strap)\n")
+        else:
+            f.write(f"*   **Avg HR**: - (no strap)\n")
         cond = " · ".join(x for x in [s.get("weather"), s.get("wind")] if x)
         if title and cond:
             f.write(f"*   **Conditions**: {cond}\n")
@@ -4216,6 +4222,8 @@ def main():
                         help="Official/chip result as mm:ss(.ss); written into the race summary")
     parser.add_argument("--rest-label", type=str, default=None,
                         help="Label for Rest segments in tables (e.g. 掉头 when the pause is a turn)")
+    parser.add_argument("--reported-hr", type=str, default=None,
+                        help="Athlete-reported HR when no strap was worn, as avg/max (e.g. 142/160)")
     parser.add_argument("--course-distance", type=float, default=None,
                         help="Official course length in metres, used to derive the official pace")
     parser.add_argument("--title", type=str, default=None,
@@ -4275,7 +4283,8 @@ def main():
 
         md_path = generate_build_report(analyzed_data, json_dir, f_prefix, args.review,
                                         args.xhs_post, args.title,
-                                        args.official_time, args.course_distance)
+                                        args.official_time, args.course_distance,
+                                        args.reported_hr)
         print(f"📝 Markdown: {md_path}")
 
         chart_buffer = generate_pacing_chart(analyzed_data, json_dir, f_prefix)
