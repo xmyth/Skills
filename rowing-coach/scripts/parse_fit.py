@@ -2863,7 +2863,20 @@ def generate_build_report(data, output_dir, file_prefix, review_text, xhs_post,
             dp = calculate_dps(spd, cd) if cd > 0 else 0
             dss = f"{dp:.1f}m" if dp > 0 else "-"
             ir = lap.get("type") == "Rest"
-            if ir:
+            _labels = (data.get("session") or {}).get("segment_labels") or {}
+            _custom = _labels.get(str(lap.get("lap_number") or (i + 1)))
+            if _custom:
+                # A drill block: keep the numeric columns but name the exercise,
+                # otherwise a Leg Only set reads as a mysteriously short stroke.
+                nt = _custom
+                if ir:
+                    hn = lap.get("min_heart_rate") or hrv
+                    he = f"\u2193{int(hn)}" if hn > 0 else "-"
+                    cs = "-"; dss = "-"
+                else:
+                    hx = lap.get("max_heart_rate") or hrv
+                    he = f"\u2191{int(hx)}" if hx > 0 else "-"
+            elif ir:
                 nt = (data.get("session") or {}).get("rest_label") or "Rest"
                 hn = lap.get("min_heart_rate") or hrv
                 he = f"\u2193{int(hn)}" if hn > 0 else "-"
@@ -4222,6 +4235,9 @@ def main():
                         help="Official/chip result as mm:ss(.ss); written into the race summary")
     parser.add_argument("--rest-label", type=str, default=None,
                         help="Label for Rest segments in tables (e.g. 掉头 when the pause is a turn)")
+    parser.add_argument("--segment-label", type=str, default=None,
+                        help="Per-segment labels, e.g. \"1=Leg Only,3=Leg Only,11=Body Over\"; "
+                             "use when a block is a drill rather than normal rowing")
     parser.add_argument("--reported-hr", type=str, default=None,
                         help="Athlete-reported HR when no strap was worn, as avg/max (e.g. 142/160)")
     parser.add_argument("--course-distance", type=float, default=None,
@@ -4275,6 +4291,16 @@ def main():
 
         if args.rest_label:
             analyzed_data.setdefault("session", {})["rest_label"] = args.rest_label
+        if args.segment_label:
+            labels = {}
+            for part in args.segment_label.split(","):
+                if "=" in part:
+                    k, v = part.split("=", 1)
+                    k = k.strip()
+                    if k.isdigit():
+                        labels[k] = v.strip()
+            if labels:
+                analyzed_data.setdefault("session", {})["segment_labels"] = labels
         if args.official_time:
             _align_to_official(analyzed_data, args.official_time)
         json_dir = os.path.dirname(json_path) or "."
