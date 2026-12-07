@@ -832,6 +832,38 @@ def analyze_rowing(data, max_hr=190, resting_hr=60):
         for m in metrics:
             if m not in lap:
                 lap[m] = None
+
+    # Final HR consistency pass: min/max can drift away from avg when segments are
+    # merged or the device lap data is partial (a 10.8km block reported max 142
+    # against an average of 148). Recompute boundaries from the record stream so
+    # min <= avg <= max always holds.
+    for lap in laps:
+        if not lap.get("start_time") or not lap.get("total_timer_time"):
+            continue
+        try:
+            s_dt = datetime.datetime.fromisoformat(str(lap["start_time"]))
+            e_dt = s_dt + datetime.timedelta(seconds=float(lap["total_timer_time"]))
+        except (ValueError, TypeError):
+            continue
+        win = [x for x in parsed_records if s_dt <= x["dt"] < e_dt]
+        hr_vals = []
+        for x in win:
+            src = x.get("data") or x
+            hr = src.get("heart_rate_smooth") or src.get("heart_rate")
+            if hr and float(hr) > 0:
+                hr_vals.append(float(hr))
+        if not hr_vals:
+            continue
+        lo_hr, hi_hr = int(round(min(hr_vals))), int(round(max(hr_vals)))
+        avg_hr = lap.get("avg_heart_rate") or 0
+        if avg_hr < lo_hr or avg_hr > hi_hr or not avg_hr:
+            weighted = calculate_weighted_average(win, "heart_rate")
+            if weighted > 0:
+                avg_hr = int(round(weighted))
+                lap["avg_heart_rate"] = avg_hr
+        lap["min_heart_rate"] = lo_hr
+        lap["max_heart_rate"] = hi_hr
+
                 
     # Calculate Best Efforts
     # Use cleaned data for best splits (per Strategy C)
